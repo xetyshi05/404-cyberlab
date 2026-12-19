@@ -28,14 +28,17 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://cyberlab:${POSTGRES_PASSWORD}@db:5432/cyberlab
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      REDIS_URL: redis://cache:6379/0
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost}
       SECURE_COOKIES: ${SECURE_COOKIES:-true}
       PRODUCTION: "true"
-      DEMO_ENABLED: ${DEMO_ENABLED:-true}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
     depends_on:
       db:
         condition: service_healthy
-    networks: [backend, database]
+      cache:
+        condition: service_healthy
+    networks: [backend, database, cache]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
       interval: 10s
@@ -43,6 +46,20 @@ services:
       retries: 12
     restart: unless-stopped
     mem_limit: 450m
+    logging: *limited-logs
+
+  cache:
+    image: redis:7-alpine
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes: [cache_data:/data]
+    networks: [cache]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    mem_limit: 96m
     logging: *limited-logs
 
   web:
@@ -72,6 +89,7 @@ services:
 
 volumes:
   postgres_data:
+  cache_data:
   caddy_data:
   caddy_config:
 networks:
@@ -79,4 +97,6 @@ networks:
   backend:
     internal: true
   database:
+    internal: true
+  cache:
     internal: true

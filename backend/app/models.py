@@ -17,8 +17,9 @@ class User(Base):
 class LoginSession(Base):
     __tablename__ = "login_sessions"
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires: Mapped[int] = mapped_column(index=True)
+    created: Mapped[int] = mapped_column(default=0)
 
 
 class Module(Base):
