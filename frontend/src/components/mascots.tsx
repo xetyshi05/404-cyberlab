@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, RotateCcw } from 'lucide-react'
+import type { MascotLine } from '../model'
 
 const cast = {
   lira: { name: 'Лира', role: 'Капитан команды', description: 'Ведёт расследования и помогает принять решение.' },
@@ -17,6 +19,41 @@ export function MascotSpeech({ id, children }: { id: MascotId; children: React.R
   return <div className={`mascot-speech mascot-${id}`}>
     <MascotPortrait id={id} />
     <div><b>{cast[id].name}</b><p>{children}</p></div>
+  </div>
+}
+
+export function Dialogue({ lines }: { lines: MascotLine[] }) {
+  const [step, setStep] = useState(0)
+  const finished = step >= lines.length
+  const current = lines[Math.min(step, lines.length - 1)]
+  const cast_order = [...new Set(lines.map(line => line.speaker))]
+  const advance = () => setStep(value => Math.min(value + 1, lines.length))
+  const active = finished ? undefined : current.speaker
+  return <div className="dialogue vn" role="group" aria-label="Диалог команды"
+    onClick={() => !finished && advance()}>
+    <div className="vn-cast" aria-hidden="true">{cast_order.map(id =>
+      <div key={id} className={`vn-actor mascot-${id} ${id === active ? 'vn-active' : ''}`}>
+        <MascotPortrait id={id} className="vn-portrait" />
+        <span>{cast[id].name}</span>
+      </div>)}</div>
+    <div className="vn-history" aria-hidden="true">
+      {step > 0 && !finished && <p><b>{cast[lines[step - 1].speaker].name}:</b> {lines[step - 1].text}</p>}
+    </div>
+    <div className={`vn-box ${finished ? 'vn-done' : ''}`} aria-live="polite">
+      {finished ? <p className="vn-finished">Сцена пройдена. Теперь проверьте себя в мини-играх урока!</p>
+        : <>
+          <span className="vn-name">{cast[current.speaker].name}</span>
+          <p>{current.text}</p>
+        </>}
+      <div className="vn-controls">
+        {finished
+          ? <button type="button" className="vn-next" onClick={event => { event.stopPropagation(); setStep(0) }}>
+              <RotateCcw size={15} /> Пройти сцену заново</button>
+          : <button type="button" className="vn-next" onClick={event => { event.stopPropagation(); advance() }}>
+              {step + 1 < lines.length ? 'Далее' : 'Завершить сцену'} <ArrowRight size={15} />
+              <small>{step + 1} / {lines.length}</small></button>}
+      </div>
+    </div>
   </div>
 }
 

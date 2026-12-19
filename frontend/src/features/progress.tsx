@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api'
 import { Bar, EmptyState, ModuleTile, PageTitle } from '../components/common'
 import { MascotGuide, MascotPortrait } from '../components/mascots'
+import { SecurityPanel } from './account'
 import { Button } from '../components/ui/button'
 import { activityIds, activityPath, levelFor, type Catalog, type Progress, type User } from '../model'
 
@@ -23,7 +24,7 @@ function recommendations(catalog: Catalog, progress: Progress) {
     const mission = catalog.missions.find(item => item.module === module.id && item.unlock <= progress.xp && !progress.completed.includes(item.id))
     if (mission) return { title: mission.title, description: module.subtitle, to: `/missions/${mission.id}` }
     if (!progress.completed.includes(`quiz-${module.id}`)) {
-      return { title: `Итоговый тест · ${module.title}`, description: 'Проверьте знания после работы с теорией и практикой.', to: `/academy/${module.id}/quiz` }
+      return { title: `Мини-игра-тест · ${module.title}`, description: 'Проверьте знания после урока и его мини-игр.', to: `/academy/${module.id}/quiz` }
     }
   }
   return { title: 'Все активности пройдены', description: 'Вернитесь в академию, чтобы повторить материал.', to: '/academy' }
@@ -104,7 +105,7 @@ export function Dashboard({ catalog, progress, user }: ProgressProps) {
     <History progress={progress} />
   </>
 }
-function SettingsPanel({ user }: { user?: User | null }) {
+function SettingsPanel({ user }: { user: User }) {
   const [name, setName] = useState(user?.name ?? '')
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
@@ -129,28 +130,27 @@ function SettingsPanel({ user }: { user?: User | null }) {
     finally { setPending(false) }
   }
   return <section className="panel account-panel"><div className="panel-heading"><h2>Аккаунт</h2></div>
-    {user ? <><p className="muted">{user.email ?? 'Демонстрационная сессия'}</p>
-      <form onSubmit={save}><label className="field">Имя<input value={name} onChange={event => setName(event.target.value)} minLength={2} maxLength={64} required /></label>
-        <div className="action-row"><Button type="submit" disabled={pending || name.trim().length < 2 || name.trim() === user.name}>Сохранить</Button>
-          <Button variant="secondary" disabled={pending} onClick={() => void logout()}>Выйти</Button></div></form></>
-      : <><p className="muted">Гостевой прогресс хранится в этом браузере. Создайте аккаунт, чтобы сохранять новые результаты на сервере.</p>
-        <Button asChild><Link to="/auth?mode=register">Создать аккаунт <ArrowRight size={17} /></Link></Button></>}
+    <p className="muted">{user.email ?? 'Демонстрационная сессия'}</p>
+    <form onSubmit={save}><label className="field">Имя<input value={name} onChange={event => setName(event.target.value)} minLength={2} maxLength={64} required /></label>
+      <div className="action-row"><Button type="submit" disabled={pending || name.trim().length < 2 || name.trim() === user.name}>Сохранить</Button>
+        <Button variant="secondary" disabled={pending} onClick={() => void logout()}>Выйти</Button></div></form>
     {message && <p role="status" className="status-good">{message}</p>}
     {error && <p role="alert" className="inline-alert">{error}</p>}
   </section>
 }
-export function Profile({ catalog, progress, user }: ProgressProps) {
+export function Profile({ catalog, progress, user }: Omit<ProgressProps, 'user'> & { user: User }) {
   const total = catalog.missions.length + catalog.modules.length + catalog.games.length
   return <>
-    <PageTitle eyebrow="Мой профиль" title={user?.name ?? 'Личный кабинет'} description={user?.demo ? 'Демонстрационный аккаунт' : user?.email ?? 'Гостевой профиль'} />
+    <PageTitle eyebrow="Мой профиль" title={user.name} description={user.demo ? 'Демонстрационный аккаунт' : user.email ?? 'Профиль'} />
     <Stats catalog={catalog} progress={progress} />
-    <div className="dashboard-columns"><SettingsPanel key={user?.id ?? 'guest'} user={user} />
+    <div className="dashboard-columns"><SettingsPanel key={user.id} user={user} />
+      {!user.demo && <SecurityPanel user={user} />}
       <section className="panel"><div className="panel-heading"><h2><BookOpen size={19} /> Завершённые активности</h2></div>
         <p>{progress.completed.length} из {total}</p><Bar value={progress.completed.length * 100 / total} label="Общий учебный прогресс" />
         <ul className="completed-list">{progress.completed.map(id => <li key={id}><Check size={16} />{
           catalog.missions.find(mission => mission.id === id)?.title
           ?? catalog.games.find(game => game.id === id)?.title
-          ?? `Тест · ${catalog.modules.find(module => `quiz-${module.id}` === id)?.title ?? id}`
+          ?? `Мини-игра-тест · ${catalog.modules.find(module => `quiz-${module.id}` === id)?.title ?? id}`
         }</li>)}</ul></section></div>
     <Recommendation catalog={catalog} progress={progress} />
     <div className="dashboard-columns"><Skills catalog={catalog} progress={progress} /><Achievements catalog={catalog} progress={progress} /></div>

@@ -52,6 +52,30 @@ function Review({ attempt, questions, retry, back, backLabel, guided = false, ne
   </section>
 }
 
+function BuildReview({ attempt, retry }: {
+  attempt: Attempt; retry: () => void
+}) {
+  const { result } = attempt
+  return <section className="review" aria-live="polite" tabIndex={-1} ref={element => element?.focus()}>
+    <div className={`panel review-summary ${result.passed ? 'passed' : 'try-again'}`}>
+      {result.passed ? <CircleCheck size={34} /> : <ShieldAlert size={34} />}
+      <div><h2>{result.passed ? 'Задание пройдено' : 'Есть что разобрать'}</h2>
+        <p>{result.passed ? `Сборка «${result.assembled}» отвечает всем критериям` : 'Часть критериев пока не выполнена'}
+          {result.xp_awarded ? ` · +${result.xp_awarded} XP` : ''}</p></div>
+    </div>
+    <MascotSpeech id={result.passed ? 'lira' : 'piko'}>{result.passed
+      ? 'Такую сборку Шум не угадает: правила выполнены все до единого.'
+      : 'Разберём критерии ниже: переделай сборку так, чтобы каждый пункт загорелся.'}</MascotSpeech>
+    {result.feedback.map(feedback => <article className="panel feedback" key={feedback.id}>
+      <div className={feedback.correct ? 'status-good' : 'status-warning'}>{feedback.correct ? <Check size={17} /> : <ShieldAlert size={17} />}
+        {feedback.correct ? 'Критерий выполнен' : 'Критерий не выполнен'}</div>
+      <h3>{feedback.requirement}</h3>
+      <p>{feedback.explanation}</p>
+    </article>)}
+    <div className="action-row"><Button variant="secondary" onClick={retry}><RotateCcw size={17} /> Собрать заново</Button></div>
+  </section>
+}
+
 function useActivity(itemId: string, submit: Submit) {
   const [answers, setAnswers] = useState<Answers>({})
   const [attempt, setAttempt] = useState<Attempt>()
@@ -137,19 +161,22 @@ function QuizTraining({ id, questions, submit, retry }: { id: string; questions:
     </fieldset>)}
     {state.error && <p role="alert" className="inline-alert">{state.error}</p>}
     <Button disabled={answered < questions.length || state.pending} onClick={() => void state.send()}>
-      {state.pending ? 'Проверяем…' : 'Завершить тест'} <ArrowRight size={17} />
+      {state.pending ? 'Проверяем…' : 'Завершить мини-игру-тест'} <ArrowRight size={17} />
     </Button>
   </div>
 }
 
-export function QuizPage({ catalog, submit }: { catalog: Catalog; submit: Submit }) {
+export function QuizPage({ catalog, progress, submit }: { catalog: Catalog; progress: Progress; submit: Submit }) {
   const { id } = useParams()
   const module = catalog.modules.find(item => item.id === id)
   const [run, setRun] = useState(0)
   if (!module) return <ErrorState text="Тест не найден." />
-  return <><Crumb to={`/academy/${module.id}`} label={module.title} title="Итоговый тест" />
-    <PageTitle eyebrow="Проверка знаний" title={module.title} description="Ответьте на 5 вопросов. Для прохождения нужно 4 правильных ответа." />
-    <QuizTraining key={`${id}-${run}`} id={module.id} questions={module.questions} submit={submit} retry={() => setRun(value => value + 1)} /></>
+  const locked = !catalog.games.filter(game => game.module === id).every(game => progress.completed.includes(game.id))
+  return <><Crumb to={`/academy/${module.id}`} label={module.title} title="Мини-игра-тест" />
+    <PageTitle eyebrow="Проверка знаний" title={module.title} description="Мини-игра-тест после урока: 5 вопросов. Для прохождения нужно 4 правильных ответа." />
+    {locked ? <div className="panel locked-panel"><p>Сначала пройдите все мини-игры урока — после этого откроется мини-игра-тест кампании.</p>
+      <Button asChild><Link to={`/academy/${id}`}>Вернуться к уроку <ArrowLeft size={17} /></Link></Button></div>
+      : <QuizTraining key={`${id}-${run}`} id={module.id} questions={module.questions} submit={submit} retry={() => setRun(value => value + 1)} />}</>
 }
 
 function GameTraining({ game, next, submit, retry }: {
@@ -159,6 +186,7 @@ function GameTraining({ game, next, submit, retry }: {
   const selected = state.answers[game.id] ?? []
   const ready = game.mode === 'route' ? selected.length === game.options.length : selected.length > 0
   if (state.attempt) {
+    if (game.mode === 'build') return <BuildReview attempt={state.attempt} retry={retry} />
     return <Review attempt={state.attempt} questions={[game]} retry={retry} guided
       back={`/academy/${game.module}#section-${game.section}`} backLabel="К уроку"
       next={next ? { to: `/academy/${game.module}/games/${next.id}`, label: 'Следующая мини-игра' } : undefined} />
@@ -185,7 +213,7 @@ export function GamePage({ catalog, submit }: { catalog: Catalog; submit: Submit
   const games = catalog.games.filter(item => item.module === id && item.section === game.section)
   const next = games[games.indexOf(game) + 1]
   return <>
-    <Crumb to={`/academy/${id}#section-${game.section}`} label={module.lesson[game.section][0]} title={game.title} />
+    <Crumb to={`/academy/${id}#section-${game.section}`} label={module.lesson[game.section].title} title={game.title} />
     <PageTitle eyebrow={gameModeNames[game.mode]} title={game.title} description={`Мини-игра ${games.indexOf(game) + 1} из ${games.length} · +${game.xp} XP за первое прохождение`} />
     <GameTraining key={`${gameId}-${run}`} game={game} next={next} submit={submit} retry={() => setRun(value => value + 1)} />
   </>

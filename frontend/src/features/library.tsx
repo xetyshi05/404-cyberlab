@@ -2,7 +2,7 @@ import { ArrowRight, BookOpen, Check, ClipboardList, ExternalLink, Lock } from '
 import { useEffect } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Crumb, EmptyState, ErrorState, mechanicIcons, mechanicNames, ModuleTile, PageTitle } from '../components/common'
-import { MascotSpeech } from '../components/mascots'
+import { Dialogue, MascotSpeech } from '../components/mascots'
 import { gameModeIcons, gameModeNames } from './game-board'
 import { Button } from '../components/ui/button'
 import { activityIds, type Catalog, type Mechanic, type Mission, type Progress } from '../model'
@@ -72,11 +72,13 @@ export function Lesson({ catalog, progress }: LibraryProps) {
     <div className="lesson-layout">
       <article className="panel lesson-content">
         <MascotSpeech id="lira">Прочитайте блок, затем помогите нам с Пико решить две ситуации по его теме.</MascotSpeech>
-        {module.lesson.map(([title, body], index) => {
+        {module.lesson.map((section, index) => {
           const games = catalog.games.filter(game => game.module === id && game.section === index)
           const completed = games.filter(game => progress.completed.includes(game.id)).length
-          return <section key={title} id={`section-${index}`} className="lesson-chapter">
-            <h2>{title}</h2><p>{body}</p>
+          return <section key={section.title} id={`section-${index}`} className="lesson-chapter">
+            <h2>{section.title}</h2>
+            {section.body.split('\n\n').map((paragraph, order) => <p key={order}>{paragraph}</p>)}
+            {section.dialogue.length > 0 && <Dialogue lines={section.dialogue} />}
             <div className="lesson-game-heading"><h3>Мини-игры урока</h3>
               <span>{completed === games.length ? 'Обе игры пройдены' : `Пройдено ${completed} из ${games.length}`}</span></div>
             <div className="lesson-games">{games.map(game => {
@@ -93,9 +95,11 @@ export function Lesson({ catalog, progress }: LibraryProps) {
         <a className="source-link" href={module.source[1]} target="_blank" rel="noreferrer"><ExternalLink size={16} /> {module.source[0]}</a>
       </article>
       <aside className="panel lesson-index"><h2><BookOpen size={19} /> В этом модуле</h2>
-        {module.lesson.map(([title], index) => <a href={`#section-${index}`} key={title}>{title}</a>)}
-        <Button asChild><Link to={`/academy/${id}/quiz`}><ClipboardList size={17} /> Пройти тест</Link></Button>
-        <p>5 вопросов · от 4 правильных ответов</p>
+        {module.lesson.map(section => <a href={`#section-${module.lesson.indexOf(section)}`} key={section.title}>{section.title}</a>)}
+        {catalog.games.filter(game => game.module === id).every(game => progress.completed.includes(game.id))
+          ? <Button asChild><Link to={`/academy/${id}/quiz`}><ClipboardList size={17} /> Пройти мини-игру-тест</Link></Button>
+          : <span className="lock-label"><Lock size={15} /> Мини-игра-тест откроется после всех мини-игр урока</span>}
+        <p>5 вопросов · от 4 правильных ответов · +60 XP</p>
       </aside>
     </div>
     <section className="content-section"><h2>Практические задания</h2><div className="mission-grid">{missions.map(mission =>

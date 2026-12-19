@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, FlaskConical, ShieldCheck } from 'lucide-react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api'
 import { Brand } from '../components/common'
 import { Button } from '../components/ui/button'
@@ -49,8 +49,6 @@ export function AuthPage({ themeControl }: { themeControl: React.ReactNode }) {
           {message && <p role="alert" className="inline-alert">{message}</p>}
           <Button type="submit" disabled={pending}>{pending ? 'Загрузка…' : register ? 'Создать аккаунт' : 'Войти'} <ArrowRight size={17} /></Button>
         </form>
-        <div className="auth-options"><Button variant="secondary" disabled={pending} onClick={() => void authenticate('demo')}><FlaskConical size={17} /> Демо-аккаунт</Button>
-          <Button variant="ghost" asChild><Link to="/dashboard">Продолжить как гость</Link></Button></div>
       </section>
     </main>
   </div>

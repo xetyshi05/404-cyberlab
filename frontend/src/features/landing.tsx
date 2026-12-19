@@ -48,15 +48,15 @@ export function Landing({ themeControl }: { themeControl: React.ReactNode }) {
           <div className="overline hero-label"><FlaskConical size={15} /> Учебная лаборатория по кибербезопасности</div>
           <h1>Кибербезопасность<br /> <span>начинается с тебя.</span></h1>
           <p>Проверьте подозрительное письмо, настройте приватность и научитесь защищать аккаунты. Тренируйтесь в симуляциях и разбирайте каждое решение.</p>
-          <div className="hero-actions"><Button asChild><Link to="/dashboard">Начать обучение <ArrowRight size={19} /></Link></Button>
+          <div className="hero-actions"><Button asChild><Link to="/auth?mode=register">Начать обучение <ArrowRight size={19} /></Link></Button>
             <Button asChild variant="secondary"><a href="#simulators">Смотреть тренажёры <ArrowDown size={16} /></a></Button></div>
-          <div className="hero-note"><CircleCheck size={16} /> Можно начать без регистрации</div>
+          <div className="hero-note"><CircleCheck size={16} /> Прогресс сохраняется в вашем аккаунте</div>
         </m.div>
         <LabVisual />
       </section>
       <div className="landing-width feature-strip">
         <div><BookOpen size={22} /><span><b>Теория на примерах</b><small>4 темы из повседневной жизни</small></span></div>
-        <div><FlaskConical size={22} /><span><b>Практика в игре</b><small>24 мини-игры и 12 миссий</small></span></div>
+        <div><FlaskConical size={22} /><span><b>Практика в игре</b><small>41 мини-игра и 12 миссий</small></span></div>
         <div><Gauge size={22} /><span><b>Видимый прогресс</b><small>XP, достижения и карта навыков</small></span></div>
       </div>
       <section className="landing-width landing-section" id="team">
