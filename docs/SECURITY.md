@@ -1,0 +1,10 @@
+# Security design
+
+- Account passwords use Argon2id with per-password salts, two iterations and 19 MiB memory. Login uses a dummy hash for an absent account. [OWASP Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)
+- A 12-hour HS256 JWT contains subject, session identifier, expiry, issuer and audience. Validation pins the algorithm and checks the active storage record. Logout revokes the record. Cookies have HttpOnly and SameSite=Lax, with Secure in HTTPS deployments.
+- State-changing calls require both an allowlisted Origin and a non-simple custom header. CORS allows explicit origins and headers. [OWASP CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+- Pydantic validates request contracts and generic validation messages avoid reflecting credentials. SQLAlchemy binds values. React renders catalog values as text. Caddy sets CSP, anti-framing, MIME and referrer headers, disables browser permission APIs, applies HSTS over HTTPS and caps API request bodies.
+- Authentication has a bounded, single-process rate limiter. The production proxy supplies client IP information, and the API remains on private networks. A four-operation semaphore bounds concurrent Argon2id memory use. The rate limit resets on process restart and assumes one Uvicorn worker.
+- The API derives account identity from the session and XP from server-side grading. Multiple submissions for the same activity can add history but can earn its reward only once. The guest endpoint deliberately returns explanations publicly.
+- Simulators contain inert fictional addresses and descriptive samples. The password trainer never sends its field with a submission and avoids persistent storage. Only the chosen answer IDs enter attempt records.
+- Session records expire automatically for authorization. Expired records are cleaned when a new session starts. Disposable demo profiles and learning history remain in the database until an operator removes them. Public deployments can disable demo creation using `DEMO_ENABLED=false`.

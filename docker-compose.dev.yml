@@ -1,0 +1,48 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cyberlab
+      POSTGRES_USER: cyberlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env to a random hex value}
+    volumes:
+      - dev_postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cyberlab -d cyberlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  api:
+    build: ./backend
+    command: sh -ec 'alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --reload --no-access-log'
+    volumes:
+      - ./backend/app:/service/app
+      - ./backend/alembic:/service/alembic
+    environment:
+      DATABASE_URL: postgresql+psycopg://cyberlab:${POSTGRES_PASSWORD}@db:5432/cyberlab
+      JWT_SECRET: ${JWT_SECRET:-}
+      PUBLIC_ORIGIN: http://localhost:5173,http://127.0.0.1:5173
+      SECURE_COOKIES: "false"
+      PRODUCTION: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      target: dependencies
+    command: npm run dev -- --host 0.0.0.0
+    environment:
+      VITE_API_TARGET: http://api:8000
+    depends_on: [api]
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+
+volumes:
+  dev_postgres:

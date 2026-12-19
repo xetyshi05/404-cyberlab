@@ -1,0 +1,82 @@
+x-logging: &limited-logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cyberlab
+      POSTGRES_USER: cyberlab
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env to a random hex value}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cyberlab -d cyberlab"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+    mem_limit: 416m
+    logging: *limited-logs
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://cyberlab:${POSTGRES_PASSWORD}@db:5432/cyberlab
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost}
+      SECURE_COOKIES: ${SECURE_COOKIES:-true}
+      PRODUCTION: "true"
+      DEMO_ENABLED: ${DEMO_ENABLED:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [backend, database]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2)"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+    mem_limit: 450m
+    logging: *limited-logs
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [public, backend]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8081/ready"]
+      interval: 10s
+      timeout: 4s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 128m
+    logging: *limited-logs
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:
+networks:
+  public:
+  backend:
+    internal: true
+  database:
+    internal: true
