@@ -9,7 +9,7 @@
 
 ## Initial check by IP
 
-Set `BIND_ADDRESS=0.0.0.0`, `SITE_ADDRESS=http://YOUR_VPS_IP`, `PUBLIC_ORIGIN=http://YOUR_VPS_IP` and `SECURE_COOKIES=false`. Include a nonstandard port in the origin if you publish one. For the HTTP check, browse as a guest or use a disposable demo session. Send account credentials over HTTPS.
+Set `BIND_ADDRESS=0.0.0.0`, `SITE_ADDRESS=http://YOUR_VPS_IP`, `PUBLIC_ORIGIN=http://YOUR_VPS_IP` and `SECURE_COOKIES=false`. Include a nonstandard port in the origin if you publish one. For the HTTP check, register a disposable account or temporarily set `DEMO_ENABLED=true`. Send account credentials over HTTPS.
 
 ```sh
 docker compose config --quiet
