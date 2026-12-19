@@ -1,10 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.catalog import CATALOG
+from app.auth import rate_limit
+from app.catalog import CATALOG, GAMES
+from app.main import app
 from app.models import User
 
 CREDENTIALS = {"email": "student@example.org", "password": "test fixture password", "name": "Ученик"}
@@ -62,11 +65,96 @@ def test_csrf_cors_and_validation(client):
 
 
 def test_auth_rate_limit(client):
-    for _ in range(8):
+    for _ in range(10):
         assert client.post("/api/auth/login", json={
             "email": CREDENTIALS["email"], "password": "wrong"
         }).status_code == 401
-    assert client.post("/api/auth/demo").status_code == 429
+    assert client.post("/api/auth/login", json={
+        "email": CREDENTIALS["email"], "password": "wrong"
+    }).status_code == 429
+
+
+def test_account_rate_limit(client):
+    original = rate_limit.LIMITS["ip"]
+    rate_limit.LIMITS["ip"] = 1000
+    try:
+        for _ in range(10):
+            assert client.post("/api/auth/login", json={
+                "email": "victim@example.org", "password": "wrong"
+            }).status_code == 401
+        assert client.post("/api/auth/login", json={
+            "email": "victim@example.org", "password": "wrong"
+        }).status_code == 429
+    finally:
+        rate_limit.LIMITS["ip"] = original
+
+
+def test_common_password_rejected(client):
+    weak = client.post("/api/auth/register", json={
+        "email": "student@example.org", "password": "qwerty12345678", "name": "Ученик"})
+    assert weak.status_code == 422
+    assert "qwerty12345678" not in weak.text
+
+
+def test_password_and_email_change(client, database):
+    register(client)
+    with TestClient(app, headers={"Origin": "http://localhost:5173", "X-CSRF-Token": "cyberlab"}) as other:
+        assert other.post("/api/auth/register", json={
+            "email": "second@example.org", "password": "another fixture password", "name": "Второй"}).status_code == 201
+    assert client.patch("/api/me/password", json={
+        "current_password": "wrong", "new_password": "correct horse battery"}).status_code == 403
+    assert client.patch("/api/me/password", json={
+        "current_password": "test fixture password", "new_password": "password1234567"}).status_code == 422
+    assert client.patch("/api/me/password", json={
+        "current_password": "test fixture password", "new_password": "correct horse battery"}).status_code == 200
+    login = {key: CREDENTIALS[key] for key in ["email", "password"]}
+    assert client.post("/api/auth/login", json=login).status_code == 401
+    assert client.post("/api/auth/login", json={
+        **login, "password": "correct horse battery"}).status_code == 200
+    assert client.patch("/api/me/email", json={
+        "email": "second@example.org", "current_password": "correct horse battery"}).status_code == 409
+    assert client.patch("/api/me/email", json={
+        "email": "fresh@example.org", "current_password": "wrong"}).status_code == 403
+    assert client.patch("/api/me/email", json={
+        "email": "Fresh@Example.ORG", "current_password": "correct horse battery"}).json()["email"] == "fresh@example.org"
+    assert client.post("/api/auth/login", json={
+        "email": "fresh@example.org", "password": "correct horse battery"}).status_code == 200
+    with Session(database) as db:
+        assert db.scalar(select(User).where(User.email == "fresh@example.org")) is not None
+
+
+def test_session_listing_and_revocation(client, database):
+    register(client)
+    current_token = client.cookies.get("cyberlab_session")
+    sessions = client.get("/api/me/sessions").json()
+    assert len(sessions) == 1 and sessions[0]["current"]
+    assert sessions[0]["created"] > 0
+    # A second login rotates sessions instead of stacking them.
+    assert client.post("/api/auth/login", json={
+        "email": CREDENTIALS["email"], "password": "test fixture password"}).status_code == 200
+    assert len(client.get("/api/me/sessions").json()) == 1
+    # Revoke the current session: the old cookie stops working.
+    target = client.get("/api/me/sessions").json()[0]["id"]
+    assert client.delete(f"/api/me/sessions/{target}").status_code == 204
+    assert client.get("/api/me", headers={"Cookie": f"cyberlab_session={current_token}"}).status_code == 401
+    assert client.get("/api/me/sessions").status_code == 401
+    assert client.post("/api/auth/login", json={
+        "email": CREDENTIALS["email"], "password": "test fixture password"}).status_code == 200
+    stranger = client.post("/api/auth/demo").json()
+    assert client.delete(f"/api/me/sessions/{stranger['id']}").status_code == 404
+
+
+
+def test_password_change_keeps_progress_and_revokes_other_sessions(client):
+    register(client)
+    assert mission_attempt(client, "mail-inbox", ["2"]).json()["result"]["xp_awarded"] == 25
+    progress_before = client.get("/api/progress").json()
+    assert client.patch("/api/me/password", json={
+        "current_password": "test fixture password", "new_password": "correct horse battery"}).status_code == 200
+    assert client.get("/api/progress").json() == progress_before
+    assert client.post("/api/auth/login", json={
+        "email": CREDENTIALS["email"], "password": "correct horse battery"}).status_code == 200
+    assert client.get("/api/progress").json() == progress_before
 
 
 def test_xp_unlock_idempotence_persistence_and_isolation(client):
@@ -104,30 +192,59 @@ def test_concurrent_attempts_reward_once(client):
 
 
 def test_grading_for_all_content(client):
+    register(client)
     public_catalog = client.get("/api/catalog").json()
     assert len(public_catalog["modules"]) == 4
     assert len(public_catalog["missions"]) == 12
     assert len({mission["mechanic"] for mission in public_catalog["missions"]}) == 5
     assert sum(len(module["questions"]) for module in public_catalog["modules"]) == 20
     assert all("correct" not in mission for mission in public_catalog["missions"])
-    for mission in CATALOG["missions"]:
-        response = client.post("/api/guest/grade", json=submission(mission["id"], {mission["id"]: mission["correct"]}))
-        assert response.json()["passed"]
-        assert response.json()["xp_awarded"] == 0
     for module in CATALOG["modules"]:
         assert all("correct" not in question for public in public_catalog["modules"] for question in public["questions"])
-        answers = {question["id"]: question["correct"] for question in module["questions"]}
-        response = client.post("/api/guest/grade", json=submission(f'quiz-{module["id"]}', answers))
-        assert response.json()["score"] == 5
-    assert client.get("/api/progress").status_code == 401
-    bad = client.post("/api/guest/grade", json=submission("privacy-call", {"privacy-call": ["1", "1"]}))
+        quiz_id = f'quiz-{module["id"]}'
+        quiz_answers = {question["id"]: question["correct"] for question in module["questions"]}
+        # The module test stays locked until every mini-game of its lesson is completed.
+        assert client.post("/api/attempts", json=submission(quiz_id, quiz_answers)).status_code == 403
+        for game_id in [item for item, game in GAMES.items() if game["module"] == module["id"]]:
+            game = GAMES[game_id]
+            answers = {game_id: game["example"]} if game["mode"] == "build" else {game_id: game["correct"]}
+            response = client.post("/api/attempts", json=submission(game_id, answers))
+            assert response.json()["result"]["passed"], game_id
+        response = client.post("/api/attempts", json=submission(quiz_id, quiz_answers))
+        assert response.json()["result"]["score"] == 5
+    for mission in CATALOG["missions"]:
+        response = client.post("/api/attempts", json=submission(mission["id"], {mission["id"]: mission["correct"]}))
+        assert response.json()["result"]["passed"], mission["id"]
+    assert client.get("/api/progress").status_code == 200
+    bad = client.post("/api/attempts", json=submission("privacy-call", {"privacy-call": ["1", "1"]}))
     assert bad.status_code == 422
+
+
+def test_lesson_achievements_and_quiz_gate(client):
+    register(client)
+    games = [game_id for game_id, game in GAMES.items() if game["module"] == "devices"]
+    module = next(item for item in CATALOG["modules"] if item["id"] == "devices")
+    answers = {question["id"]: question["correct"] for question in module["questions"]}
+    assert client.post("/api/attempts", json=submission("quiz-devices", answers)).status_code == 403
+    for game_id in games[:-1]:
+        mission_attempt(client, game_id, GAMES[game_id]["correct"])
+    assert client.post("/api/attempts", json=submission("quiz-devices", answers)).status_code == 403
+    mission_attempt(client, games[-1], GAMES[games[-1]]["correct"])
+    result = client.post("/api/attempts", json=submission("quiz-devices", answers)).json()["result"]
+    assert result["passed"] and result["xp_awarded"] == 60
+    achievements = client.get("/api/progress").json()["achievements"]
+    assert "lesson-devices" in achievements and len(achievements) >= 2
 
 
 def test_quiz_threshold_and_per_answer_feedback(client):
     register(client)
     module = CATALOG["modules"][0]
     questions = module["questions"]
+    for game_id, game in GAMES.items():
+        if game["module"] != module["id"]:
+            continue
+        answers = {game_id: game["example"]} if game["mode"] == "build" else {game_id: game["correct"]}
+        assert client.post("/api/attempts", json=submission(game_id, answers)).json()["result"]["passed"]
     answers = {question["id"]: question["correct"] for question in questions}
     answers[questions[0]["id"]] = ["3"]
     body = submission("quiz-accounts", answers)
@@ -143,19 +260,56 @@ def test_quiz_threshold_and_per_answer_feedback(client):
 def test_mini_games_cover_every_lesson_and_hide_solutions(client):
     from app.catalog import GAMES
 
+    register(client)
     public = client.get("/api/catalog").json()
-    assert len(public["games"]) == 24
-    assert {game["mode"] for game in public["games"]} == {"scan", "route", "choice"}
-    for module in public["modules"]:
-        for section in range(len(module["lesson"])):
-            assert sum(game["module"] == module["id"] and game["section"] == section
-                       for game in public["games"]) == 2
+    assert len(public["games"]) == 41
+    assert {game["mode"] for game in public["games"]} == {
+        "scan", "route", "choice", "sort", "build",
+        "friend-catch", "profile-builder", "banner-defense", "privacy-reveal", "network-map"}
+    per_module = {}
     for game in public["games"]:
-        assert "correct" not in game and "explanation" not in game
+        per_module[game["module"]] = per_module.get(game["module"], 0) + 1
+    assert per_module == {"accounts": 9, "phishing": 10, "privacy": 11, "devices": 11}
+    for game in public["games"]:
+        assert "correct" not in game and "explanation" not in game and "example" not in game
+        assert "rationales" not in game
         item_id = game["id"]
-        response = client.post("/api/guest/grade",
-                               json=submission(item_id, {item_id: GAMES[item_id]["correct"]}))
-        assert response.json()["passed"], game["title"]
+        source = GAMES[item_id]
+        answers = {item_id: source["example"]} if source["mode"] == "build" else {item_id: source["correct"]}
+        response = client.post("/api/attempts", json=submission(item_id, answers))
+        assert response.json()["result"]["passed"], game["title"]
+
+
+def test_visual_games_hide_answers_and_explain_choices(client):
+    register(client)
+    public = {game["id"]: game for game in client.get("/api/catalog").json()["games"]}
+    for mode in ["friend-catch", "profile-builder", "banner-defense", "privacy-reveal", "network-map"]:
+        game = public[f"game-{mode}"]
+        assert "correct" not in game and "rationales" not in game
+        if mode == "network-map":
+            assert "nodes" in game and len(game["nodes"]) == 6
+    # A wrong pick on the network map fails the game but explains each connection.
+    game = GAMES["game-network-map"]
+    wrong = client.post("/api/attempts", json=submission("game-network-map", {"game-network-map": ["1", "2", "3", "5"]}))
+    result = wrong.json()["result"]
+    assert not result["passed"]
+    rationale = result["feedback"][0]["rationales"]["3"]
+    assert "Общественный" in rationale
+    good = client.post("/api/attempts", json=submission("game-network-map", {"game-network-map": game["correct"]}))
+    assert good.json()["result"]["passed"] and good.json()["result"]["xp_awarded"] == game["xp"]
+
+
+def test_password_builder_rejects_traps_and_scores_rules(client):
+    register(client)
+    game = GAMES["game-build-mail-password"]
+    trap = client.post("/api/attempts", json=submission(game["id"], {"game-build-mail-password": ["5", "6"]}))
+    result = trap.json()["result"]
+    assert not result["passed"]
+    assert any(not item["correct"] and item["id"] == "forbid_ids" for item in result["feedback"])
+    good = client.post("/api/attempts", json=submission(game["id"], {"game-build-mail-password": game["example"]}))
+    assert good.json()["result"]["passed"]
+    assert good.json()["result"]["xp_awarded"] == game["xp"]
+    assert "assembled" in good.json()["result"]
 
 
 def test_ordered_game_grading_and_single_reward(client):

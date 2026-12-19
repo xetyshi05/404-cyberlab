@@ -13,7 +13,8 @@ QUIZ_XP = 60
 
 
 def public_item(item):
-    return {key: value for key, value in item.items() if key not in {"correct", "explanation", "rationales"}}
+    return {key: value for key, value in item.items()
+            if key not in {"correct", "explanation", "rationales", "example"}}
 
 
 PUBLIC_CATALOG = {

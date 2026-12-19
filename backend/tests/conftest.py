@@ -1,5 +1,4 @@
 import os
-from collections import defaultdict, deque
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,8 +38,7 @@ def client(database):
             yield db
 
     app.dependency_overrides[get_db] = session
-    rate_limit.by_ip = defaultdict(deque)
-    rate_limit.global_events.clear()
+    rate_limit.reset()
     with TestClient(app, headers={"Origin": "http://localhost:5173", "X-CSRF-Token": "cyberlab"}) as client:
         yield client
     app.dependency_overrides.clear()
