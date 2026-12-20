@@ -27,6 +27,8 @@ Point an A record to the public IPv4 address. Add an AAAA record only if the hos
 
 Set `BIND_ADDRESS=0.0.0.0`, `SITE_ADDRESS=your-hostname.example`, `PUBLIC_ORIGIN=https://your-hostname.example`, `SECURE_COOKIES=true`, `HTTP_PORT=80` and `HTTPS_PORT=443`. Run `docker compose up -d`; then check `curl --fail https://your-hostname.example/api/health` and test login in a browser. Caddy stores and renews the certificate in its data volume.
 
+Certificates are issued for hostnames only, never for a bare IP. If the old HTTP address stays in use, set `LEGACY_HOST` to it and `CANONICAL_HOST` to the HTTPS hostname: plain-HTTP requests to the old address then redirect to the valid certificate instead of failing on `https://YOUR_VPS_IP`. Without a domain, a wildcard DNS service such as `203.0.113.10.nip.io` resolves to the address and passes Let's Encrypt validation, which is acceptable for a demo but not for permanent hosting.
+
 ## Updates and database
 
 Back up before applying updates. Store dumps outside the checkout with restricted permissions.

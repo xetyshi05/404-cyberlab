@@ -6,6 +6,12 @@ http://:8081 {
 	respond /ready 200
 }
 
+# Send plain-HTTP requests for a legacy address (bare IP, old hostname) to the
+# canonical HTTPS origin, so visitors never land on a certificate warning.
+http://{$LEGACY_HOST:legacy.localhost:8082} {
+	redir https://{$CANONICAL_HOST:localhost:8443}{uri} permanent
+}
+
 {$SITE_ADDRESS:http://localhost} {
 	encode zstd gzip
 	header {

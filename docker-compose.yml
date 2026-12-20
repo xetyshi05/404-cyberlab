@@ -68,6 +68,8 @@ services:
       dockerfile: frontend/Dockerfile
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-http://localhost}
+      LEGACY_HOST: ${LEGACY_HOST:-legacy.localhost:8082}
+      CANONICAL_HOST: ${CANONICAL_HOST:-localhost:8443}
     depends_on:
       api:
         condition: service_healthy
