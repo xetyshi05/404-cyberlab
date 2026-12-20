@@ -47,3 +47,4 @@ The sheets use pastel lavender, mint, and peach, generous space around each cell
 2. Run `ruff check app tests` and `pytest` inside `backend/`. The catalog tests check every stored solution, failed builds, hidden answers, and retry idempotency.
 3. Run `npm run lint` and `npm run build` inside `frontend/`.
 4. Run `npx playwright test` with a seeded FastAPI instance. Playwright registers accounts, plays every game through the UI, checks XP and quiz unlocking, and exercises changes to decisions and connections. Set `VITE_API_TARGET` if FastAPI uses a port other than 8000, or set `E2E_BASE_URL` to an existing stack.
+# auto-deploy marker 1797768191
