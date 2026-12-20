@@ -1,4 +1,4 @@
-export type Option = { id: string; label: string; value?: string; icon?: string; x?: number; y?: number; w?: number; h?: number; nodes?: [string, string] }
+export type Option = { id: string; label: string; value?: string; art?: string; detail?: string; x?: number; y?: number; w?: number; h?: number; nodes?: [string, string] }
 export type Question = { id: string; title: string; options: Option[]; kind: 'single' | 'multiple' | 'situation' | 'ordered' }
 export type MascotLine = { speaker: 'lira' | 'piko' | 'shum'; text: string }
 export type LessonSection = { title: string; body: string; dialogue: MascotLine[] }
@@ -16,13 +16,13 @@ export type Mission = Question & {
     app?: string; site?: string; headline?: string; price?: string
   }
 }
-export type MiniGamePart = { id: string; label: string; value: string }
 export type BuildRules = {
   min_length: number; min_parts: number
-  require_digit: boolean; require_symbol: boolean; forbid_ids: string[]
+  require_digit: boolean; require_symbol: boolean; avoid_predictable: boolean
 }
-export type MapNode = { id: string; label: string; icon: string; x: number; y: number; danger?: boolean }
-export type MiniGame = Question & {
+export type MapNode = { id: string; label: string; art: string; x: number; y: number }
+export type MiniGame = Omit<Question, 'options'> & {
+  options: (Option & { art: string })[]
   module: string; section: number
   mode: 'scan' | 'route' | 'choice' | 'sort' | 'build'
     | 'friend-catch' | 'profile-builder' | 'banner-defense' | 'privacy-reveal' | 'network-map'
@@ -36,7 +36,6 @@ export type Answer = { id: string; correct: boolean; selected: string[]; solutio
 export type Result = {
   item_id: string; module: string; title: string; score: number; total: number
   passed: boolean; possible_xp: number; xp_awarded: number; feedback: Answer[]
-  assembled?: string
 }
 export type Attempt = { result: Result; created: string }
 export type Progress = {

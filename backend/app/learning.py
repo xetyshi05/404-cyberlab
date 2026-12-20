@@ -17,7 +17,7 @@ class Submission(BaseModel):
 
     request_id: UUID
     item_id: Identifier
-    answers: dict[Identifier, Annotated[list[Identifier], Field(max_length=8)]] = Field(max_length=20)
+    answers: dict[Identifier, Annotated[list[Identifier], Field(max_length=9)]] = Field(max_length=20)
 
 
 BUILD_RULE_LABELS = {
@@ -49,6 +49,7 @@ def grade_build(activity, selected):
         "require_symbol": any(not char.isalnum() for char in assembled),
         "forbid_ids": not set(selected) & set(rules.get("forbid_ids", [])),
     }
+    checks = {rule: passed for rule, passed in checks.items() if rules.get(rule)}
     feedback = []
     for rule, passed in checks.items():
         feedback.append({
@@ -64,7 +65,7 @@ def grade_build(activity, selected):
         "title": activity["title"], "score": score, "total": len(feedback),
         "passed": all(checks.values()),
         "possible_xp": activity["xp"],
-        "feedback": feedback, "xp_awarded": 0, "assembled": assembled,
+        "feedback": feedback, "xp_awarded": 0,
     }
 
 
@@ -75,7 +76,9 @@ def grade(submission):
     if not activity and (not item_id.startswith("quiz-") or module_id not in MODULES):
         raise HTTPException(404, "Задание не найдено.")
     if activity and activity.get("mode") == "build":
-        selected = submission.answers[activity["id"]]
+        if set(submission.answers) != {item_id}:
+            raise HTTPException(422, "Ответьте на все вопросы.")
+        selected = submission.answers[item_id]
         parts = {option["id"] for option in activity["options"]}
         if not selected or len(selected) != len(set(selected)) or not parts.issuperset(selected):
             raise HTTPException(422, "Проверьте выбранные варианты.")
@@ -146,9 +149,12 @@ def record(db, user, submission):
     request_id = str(submission.request_id)
     existing = db.scalar(select(Attempt).where(Attempt.user_id == user.id, Attempt.request_id == request_id))
     if existing:
-        if existing.item_id != submission.item_id or any(
-            answer["selected"] != submission.answers[answer["id"]] for answer in existing.result["feedback"]
-        ):
+        feedback = existing.result["feedback"]
+        if GAMES.get(existing.item_id, {}).get("mode") == "build":
+            previous_answers = {existing.item_id: feedback[0]["selected"]}
+        else:
+            previous_answers = {answer["id"]: answer["selected"] for answer in feedback}
+        if existing.item_id != submission.item_id or previous_answers != submission.answers:
             raise HTTPException(409, "Идентификатор попытки уже использован.")
         return {"result": existing.result, "created": existing.created}
     item_id = submission.item_id

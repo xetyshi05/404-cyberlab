@@ -1,204 +1,198 @@
-import { useEffect, useRef, useState } from 'react'
-import { Check, Inbox, ShieldAlert, Sparkles, X } from 'lucide-react'
-import type { MiniGame, Option } from '../model'
+import { useState, type DragEvent } from 'react'
+import { ArrowLeft, ArrowRight, Check, EyeOff, Inbox, UserMinus, UserPlus, X } from 'lucide-react'
+import type { MiniGame } from '../model'
+import { Button } from '../components/ui/button'
+import { GameArt } from './game-art'
 
-type BoardProps = { game: MiniGame; selected: string[]; onChange: (selection: string[]) => void }
+export type BoardProps = { game: MiniGame; selected: string[]; onChange: (selection: string[]) => void }
+type Decision = 'left' | 'right'
+export type Decisions = Partial<Record<string, Decision>>
 
-/** Requests fall from the top; clicking accepts a friend into the basket, others slip past. */
-export function FriendCatchBoard({ game, selected, onChange }: BoardProps) {
-  const [spawned, setSpawned] = useState(1)
-  const [slipped, setSlipped] = useState<string[]>([])
-  useEffect(() => {
-    if (spawned > game.options.length) return
-    const timer = setTimeout(() => setSpawned(value => value + 1), 650)
-    return () => clearTimeout(timer)
-  }, [spawned, game.options.length])
-  const accepted = (id: string) => {
-    if (!selected.includes(id)) onChange([...selected, id])
+export function usesDecisions(game: MiniGame) {
+  return game.mode === 'sort' || game.mode === 'friend-catch' || game.mode === 'banner-defense'
+}
+
+export function networkSources(game: MiniGame) {
+  return Array.from(new Set(game.options.flatMap(option => option.nodes ? [option.nodes[0]] : [])))
+}
+
+export function decisionActions(game: MiniGame): [string, string] {
+  if (game.mode === 'friend-catch') return ['Отклонить', 'Принять в друзья']
+  if (game.mode === 'banner-defense') return ['Оставить', 'Закрыть']
+  return game.zones ?? ['Оставить', 'Корзина']
+}
+
+export function DecisionBoard({ game, decisions, onDecide }: {
+  game: MiniGame; decisions: Decisions; onDecide: (id: string, decision: Decision) => void
+}) {
+  const [index, setIndex] = useState(0)
+  const [dropTarget, setDropTarget] = useState<Decision>()
+  const sortable = game.mode === 'sort'
+  const option = game.options[index]
+  const friends = game.mode === 'friend-catch'
+  const banners = game.mode === 'banner-defense'
+  const zones = decisionActions(game)
+  const LeftIcon = friends ? UserMinus : Inbox
+  const RightIcon = friends ? UserPlus : banners ? X : ArrowRight
+  const done = Object.keys(decisions).length
+  function decide(side: Decision) {
+    onDecide(option.id, side)
+    const next = game.options.findIndex((item, position) => position > index && !decisions[item.id])
+    const remaining = game.options.findIndex(item => item.id !== option.id && !decisions[item.id])
+    if (next >= 0 || remaining >= 0) setIndex(next >= 0 ? next : remaining)
   }
-  const falling = game.options.slice(0, spawned)
-    .filter(option => !selected.includes(option.id) && !slipped.includes(option.id))
-  const resolved = selected.length + slipped.length >= game.options.length
-  return <div className="vg-board vg-friends">
-    <div className="vg-friends-status" role="status">
-      <span>Принято: {selected.length}</span>
-      <span>{resolved ? 'Все запросы проверены — проверяй корзинку!' : 'Запросы летят…'}</span>
+  function dropEvents(side: Decision) {
+    if (!sortable) return {}
+    return {
+      onDragOver: (event: DragEvent) => {
+        if (!event.dataTransfer.types.includes('application/x-game-card')) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+        setDropTarget(side)
+      },
+      onDragLeave: (event: DragEvent) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setDropTarget(undefined)
+        }
+      },
+      onDrop: (event: DragEvent) => {
+        event.preventDefault()
+        setDropTarget(undefined)
+        if (event.dataTransfer.getData('application/x-game-card') === option.id) decide(side)
+      },
+    }
+  }
+  return <div className="game-interior decision-board">
+    <article className="decision-stage" aria-live="polite" draggable={sortable}
+      onDragStart={event => {
+        if (!sortable) return
+        event.dataTransfer.effectAllowed = 'move'
+        event.dataTransfer.setData('application/x-game-card', option.id)
+      }} onDragEnd={() => setDropTarget(undefined)}>
+      <div className="decision-counter">Карточка {index + 1} из {game.options.length}</div>
+      <GameArt name={option.art} className="decision-art" />
+      {banners && <GameArt name="kitten" className="decision-kitten" />}
+      <h3>{option.label}</h3>
+      <p>{decisions[option.id] ? `Твой выбор: «${zones[decisions[option.id] === 'right' ? 1 : 0]}»` : 'Выбери действие'}</p>
+    </article>
+    <div className="decision-actions">
+      <Button variant="secondary" className={dropTarget === 'left' ? 'decision-drop-target' : undefined}
+        aria-pressed={decisions[option.id] === 'left'} onClick={() => decide('left')} {...dropEvents('left')}><LeftIcon size={20} /> {zones[0]}</Button>
+      <Button variant="secondary" className={dropTarget === 'right' ? 'decision-drop-target' : undefined}
+        aria-pressed={decisions[option.id] === 'right'} onClick={() => decide('right')} {...dropEvents('right')}><RightIcon size={20} /> {zones[1]}</Button>
+      {sortable && zones.map((zone, side) => <span className="destination-count" key={zone}>
+        Карточек здесь: {Object.values(decisions).filter(value => value === (side === 0 ? 'left' : 'right')).length}
+      </span>)}
     </div>
-    <div className="vg-friends-sky">
-      {falling.map((option, index) => <button type="button" key={option.id}
-        className="friend-card" style={{ left: `${8 + (index % 4) * 22}%`, animationDuration: `${5 + (index % 3)}s` }}
-        onClick={() => accepted(option.id)} onAnimationEnd={() =>
-          setSlipped(previous => previous.includes(option.id) ? previous : [...previous, option.id])}>
-        <span className="friend-avatar">{option.icon}</span>
-        <span>{option.label}</span>
-        <small>принять в друзья</small>
-      </button>)}
-      <div className="friend-basket"><Inbox size={22} /> Корзинка друзей: {selected.length}</div>
+    <div className="decision-navigation" aria-label="Перейти к карточке">
+      <Button variant="ghost" aria-label="Предыдущая карточка" disabled={index === 0} onClick={() => setIndex(index - 1)}><ArrowLeft size={18} /></Button>
+      <div className="decision-pages">
+        {game.options.map((item, position) => <button type="button" key={item.id}
+          aria-label={`Карточка ${position + 1}${decisions[item.id] ? ', решение принято' : ''}`}
+          aria-current={position === index ? 'step' : undefined} onClick={() => setIndex(position)}>
+          {position + 1}{decisions[item.id] && <Check size={12} aria-hidden="true" />}
+        </button>)}
+      </div>
+      <Button variant="ghost" aria-label="Следующая карточка" disabled={index === game.options.length - 1} onClick={() => setIndex(index + 1)}><ArrowRight size={18} /></Button>
     </div>
+    <p className="game-progress" role="status">{done === game.options.length
+      ? 'Все карточки разобраны. Можно изменить выбор или проверить решение.'
+      : `Решения приняты: ${done} из ${game.options.length}`}</p>
   </div>
 }
 
-/** Pick only the stickers that are safe to publish; they appear on the profile card. */
 export function ProfileBuilderBoard({ game, selected, onChange }: BoardProps) {
   function toggle(id: string) {
     onChange(selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id])
   }
-  return <div className="vg-board vg-profile">
-    <div className="profile-card">
-      <div className="profile-avatar">😻</div>
-      <h3>Пико-Знаток</h3>
-      <div className="profile-stickers">
-        {selected.length === 0 && <p className="muted">Страница пока пустая — добавь наклейки.</p>}
-        {selected.map(id => {
-          const option = game.options.find(item => item.id === id)!
-          return <span className="profile-sticker" key={id}>{option.icon} {option.label}</span>
-        })}
+  return <div className="game-interior profile-board">
+    <section className="profile-card" aria-label="Предпросмотр открытой страницы">
+      <GameArt name="kitten" className="profile-avatar" />
+      <h3>Открытая страница</h3>
+      <div className="profile-stickers" aria-live="polite">
+        {selected.length === 0 && <p className="muted">Добавь наклейки из набора.</p>}
+        {game.options.filter(option => selected.includes(option.id)).map(option =>
+          <span className="profile-sticker" key={option.id}><GameArt name={option.art} />{option.label}</span>)}
       </div>
-    </div>
+    </section>
     <div className="profile-palette" aria-label="Наклейки для страницы">
-      {game.options.map(option =>
-        <button type="button" key={option.id} className={selected.includes(option.id) ? 'game-option is-selected' : 'game-option'}
-          aria-pressed={selected.includes(option.id)} onClick={() => toggle(option.id)}>
-          {selected.includes(option.id) ? <Check size={18} /> : <Sparkles size={18} />}
-          <span className="vg-emoji">{option.icon}</span>
-          <span>{option.label}</span>
-        </button>)}
+      {game.options.map(option => <button type="button" key={option.id}
+        className="game-tile" aria-pressed={selected.includes(option.id)} onClick={() => toggle(option.id)}>
+        <GameArt name={option.art} />
+        <span>{option.label}</span>
+        {selected.includes(option.id) && <Check className="game-tile-mark" size={18} aria-hidden="true" />}
+      </button>)}
     </div>
   </div>
 }
 
-/** Cat in the middle; ad banners fly in from the edges and must be closed with their X. */
-export function BannerDefenseBoard({ game, selected, onChange }: BoardProps) {
-  const [spawned, setSpawned] = useState(1)
-  const [arrived, setArrived] = useState<string[]>([])
-  const timers = useRef<number[]>([])
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  useEffect(() => {
-    if (spawned > game.options.length) return
-    const timer = window.setTimeout(() => setSpawned(value => value + 1), 850)
-    timers.current.push(timer)
-    return () => clearTimeout(timer)
-  }, [spawned, game.options.length])
-  const active = game.options.slice(0, spawned).filter(option => !selected.includes(option.id) && !arrived.includes(option.id))
-  const positions = ['left', 'top', 'right', 'bottom']
-  function close(option: Option) {
-    if (!selected.includes(option.id)) onChange([...selected, option.id])
-  }
-  function onArrive(option: Option) {
-    setArrived(previous => previous.includes(option.id) ? previous : [...previous, option.id])
-  }
-  return <div className="vg-board vg-banners">
-    <div className="banner-arena">
-      <div className={`cat-hero ${arrived.length ? 'cat-hit' : ''}`}>
-        <CatSvg />
-        <span className="cat-name">Котик</span>
-      </div>
-      {active.map((option, index) =>
-        <div key={option.id} className={`banner-card banner-${positions[index % positions.length]}`}
-          style={{ animationDuration: `${5 + (index % 3)}s` }}
-          onAnimationEnd={() => onArrive(option)}>
-          <span className="banner-icon">{option.icon}</span>
-          <span>{option.label}</span>
-          <button type="button" className="banner-close" aria-label={`Закрыть баннер: ${option.label}`}
-            onClick={() => close(option)}><X size={16} /></button>
-        </div>)}
-    </div>
-    <div className="vg-friends-status" role="status">
-      <span>Закрыто опасных: {selected.length}</span>
-      <span>{spawned > game.options.length && active.length === 0 ? 'Все баннеры улажены — проверяй!' : 'Баннеры летят…'}</span>
-      {arrived.length > 0 && <span className="vg-warning"><ShieldAlert size={15} /> Добрались до котика: {arrived.length}</span>}
-    </div>
-  </div>
-}
-
-function CatSvg() {
-  return <svg viewBox="0 0 120 110" className="cat-svg" aria-hidden="true">
-    <ellipse cx="60" cy="88" rx="34" ry="18" fill="#8f7ae5" />
-    <path d="M28 46 L22 22 L44 36 Z" fill="#b3a3f2" />
-    <path d="M92 46 L98 22 L76 36 Z" fill="#b3a3f2" />
-    <circle cx="60" cy="52" r="34" fill="#c9bdf7" />
-    <circle cx="48" cy="48" r="5" fill="#2c2c4c" />
-    <circle cx="72" cy="48" r="5" fill="#2c2c4c" />
-    <path d="M54 62 Q60 68 66 62" stroke="#2c2c4c" strokeWidth="3" fill="none" strokeLinecap="round" />
-    <ellipse cx="38" cy="60" rx="7" ry="4" fill="#f2b8c6" />
-    <ellipse cx="82" cy="60" rx="7" ry="4" fill="#f2b8c6" />
-    <path d="M60 78 Q58 86 64 84" stroke="#2c2c4c" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-  </svg>
-}
-
-/** Slide over the snapshot and cover every detail that reveals personal information. */
 export function PrivacyRevealBoard({ game, selected, onChange }: BoardProps) {
-  function toggle(id: string) {
-    onChange(selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id])
-  }
-  return <div className="vg-board vg-reveal">
-    <div className="photo-scene">
-      <span className="scene-prop" style={{ left: '6%', top: '78%', fontSize: 44 }}>🪟</span>
-      <span className="scene-prop" style={{ left: '84%', top: '80%', fontSize: 40 }}>🛋️</span>
-      <span className="scene-prop" style={{ left: '4%', top: '4%', fontSize: 34 }}>☀️</span>
-      {game.options.filter(option => option.x !== undefined).map(option => {
+  return <div className="game-interior">
+    <div className="photo-scene" role="group" aria-label="Снимок перед публикацией">
+      {game.options.map(option => {
         const covered = selected.includes(option.id)
-        return <button type="button" key={option.id}
-          className={`hotspot ${covered ? 'is-covered' : ''}`}
+        return <button type="button" key={option.id} className={covered ? 'hotspot is-covered' : 'hotspot'}
           style={{ left: `${option.x}%`, top: `${option.y}%`, width: `${option.w}%`, height: `${option.h}%` }}
-          aria-pressed={covered} aria-label={covered ? `Скрыто: ${option.label}` : `Проверить: ${option.label}`}
-          onClick={() => toggle(option.id)}>
-          <span className="hotspot-emoji">{option.icon}</span>
-          {covered && <span className="hotspot-cover">🩹</span>}
+          aria-label={option.label} aria-pressed={covered}
+          onClick={() => onChange(covered ? selected.filter(id => id !== option.id) : [...selected, option.id])}>
+          {covered ? <span className="hotspot-cover"><EyeOff size={20} aria-hidden="true" /> Скрыто</span> : <>
+            <GameArt name={option.art} />
+            <span className="hotspot-label">{option.detail}</span>
+          </>}
         </button>
       })}
     </div>
-    <p className="vg-hint-line">Нажми на место на снимке, чтобы закрыть его пластырем конфиденциальности. Найдено: {selected.length}</p>
   </div>
 }
 
-/** Connect devices with lines so everyone has internet and Shum intercepts nothing. */
 export function NetworkMapBoard({ game, selected, onChange }: BoardProps) {
-  const nodes = game.nodes!
-  const byId = Object.fromEntries(nodes.map(node => [node.id, node]))
-  function toggle(id: string) {
-    onChange(selected.includes(id) ? selected.filter(item => item !== id) : [...selected, id])
+  const [source, setSource] = useState<string>()
+  const nodes = game.nodes ?? []
+  const sources = networkSources(game)
+  const links = game.options.filter(option => option.nodes?.[0] === source)
+  const active = links.find(option => selected.includes(option.id))
+  function connect(id: string) {
+    const link = links.find(option => option.nodes?.[1] === id)
+    if (!link) return
+    const others = selected.filter(item => !links.some(option => option.id === item))
+    onChange(active?.id === link.id ? others : [...others, link.id])
+    setSource(undefined)
   }
-  return <div className="vg-board vg-network">
-    <div className="net-canvas">
+  return <div className="game-interior network-board">
+    <p className="game-progress" role="status">{source
+      ? `${nodes.find(node => node.id === source)?.label}: выбери, куда провести линию.`
+      : 'Нажми на телефон, ноутбук или домашний роутер.'}</p>
+    <div className="net-canvas" role="group" aria-label="Карта сети">
       <svg className="net-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {game.options.map(option => {
-          const [a, b] = option.nodes!
-          const from = byId[a]
-          const to = byId[b]
-          const active = selected.includes(option.id)
-          return <line key={option.id} x1={from.x} y1={from.y} x2={to.x} y2={to.y}
-            className={active ? 'net-line is-on' : 'net-line'} />
+          const [from, to] = (option.nodes ?? []).map(id => nodes.find(node => node.id === id))
+          if (!from || !to) return null
+          const connected = selected.includes(option.id)
+          if (!connected && !links.includes(option)) return null
+          return <line key={option.id} className={connected ? 'net-line is-on' : 'net-line'}
+            x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
         })}
       </svg>
-      {nodes.map(node =>
-        <div key={node.id} className={`net-node ${node.danger ? 'net-danger' : ''}`}
-          style={{ left: `${node.x}%`, top: `${node.y}%` }}>
-          <span className="net-node-icon">{node.icon}</span>
-          <span>{node.label}</span>
-        </div>)}
+      {nodes.map(node => {
+        const destination = links.some(option => option.nodes?.[1] === node.id)
+        const origin = sources.includes(node.id)
+        return <button type="button" key={node.id} className="net-node"
+          style={{ left: `${node.x}%`, top: `${node.y}%` }}
+          disabled={!origin && !destination}
+          aria-pressed={destination ? active?.nodes?.[1] === node.id : origin ? source === node.id : undefined}
+          onClick={() => destination ? connect(node.id) : setSource(node.id === source ? undefined : node.id)}>
+          <GameArt name={node.art} /><span>{node.label}</span>
+        </button>
+      })}
     </div>
-    <div className="net-controls" aria-label="Возможные соединения">
-      {game.options.map(option =>
-        <button type="button" key={option.id} className={selected.includes(option.id) ? 'game-option is-selected' : 'game-option'}
-          aria-pressed={selected.includes(option.id)} onClick={() => toggle(option.id)}>
-          {selected.includes(option.id) ? <Check size={18} /> : <Sparkles size={18} />}
-          <span className="vg-emoji">{option.icon}</span>
-          <span>{option.label}</span>
-        </button>)}
+    <div className="net-connections" aria-label="Настроенные соединения">
+      {sources.map(id => {
+        const link = game.options.find(option => option.nodes?.[0] === id && selected.includes(option.id))
+        const name = nodes.find(node => node.id === id)?.label
+        return <button type="button" key={id} onClick={() => setSource(id)} aria-pressed={source === id}>
+          {link ? <Check size={16} /> : <ArrowRight size={16} />}{link?.label ?? `${name} — выбери соединение`}
+        </button>
+      })}
     </div>
   </div>
-}
-
-export const VISUAL_MODES = ['friend-catch', 'profile-builder', 'banner-defense', 'privacy-reveal', 'network-map'] as const
-
-export function VisualBoard({ game, selected, onChange }: BoardProps) {
-  switch (game.mode) {
-    case 'friend-catch': return <FriendCatchBoard game={game} selected={selected} onChange={onChange} />
-    case 'profile-builder': return <ProfileBuilderBoard game={game} selected={selected} onChange={onChange} />
-    case 'banner-defense': return <BannerDefenseBoard game={game} selected={selected} onChange={onChange} />
-    case 'privacy-reveal': return <PrivacyRevealBoard game={game} selected={selected} onChange={onChange} />
-    case 'network-map': return <NetworkMapBoard game={game} selected={selected} onChange={onChange} />
-    default: return null
-  }
 }

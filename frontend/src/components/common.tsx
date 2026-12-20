@@ -1,5 +1,6 @@
 import { ArrowRight, BookOpen, Check, ChevronRight, Eye, KeyRound, Mail, MessageSquare, ScanLine, ShieldCheck, Smartphone, TriangleAlert, Wifi } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { ComicArt } from './comic'
 import { Button } from './ui/button'
 import type { Mechanic, Module } from '../model'
 
@@ -15,10 +16,10 @@ export function Brand() {
   </Link>
 }
 export function Loading() {
-  return <div className="state" role="status"><span className="spinner" /> Загрузка лаборатории…</div>
+  return <div className="state" role="status"><ComicArt scene="loading" className="error-comic" eager /><span className="spinner" /> Загрузка лаборатории…</div>
 }
 export function ErrorState({ retry, text = 'Не удалось загрузить данные.' }: { retry?: () => void; text?: string }) {
-  return <div className="state" role="alert"><TriangleAlert size={24} /><p>{text}</p>
+  return <div className="state" role="alert"><ComicArt scene="outage" className="error-comic" /><TriangleAlert size={24} /><p>{text}</p>
     {retry && <Button variant="secondary" onClick={retry}>Повторить</Button>}</div>
 }
 export function PageTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {

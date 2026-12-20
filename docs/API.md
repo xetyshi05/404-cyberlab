@@ -27,7 +27,7 @@ Base path: `/api`. All responses are JSON except the empty logout response. Erro
 }
 ```
 
-For a quiz use `quiz-<module-id>` as the item ID and one list per question ID. Single-choice questions require one option and multi-choice questions accept multiple distinct options. An ordered mini-game sends each option ID once in the chosen order. An exercise that requires zero permissions accepts an empty list. Scores include per-question selection, solution and explanation. Account retries must send the original UUID and answers to replay the original result. XP and locks are derived server-side.
+For a quiz use `quiz-<module-id>` as the item ID and one list per question ID. Single-choice questions require one option and multi-choice questions accept multiple distinct options. A route game sends every step ID once in the chosen order. A password assembly sends only the chosen fragment IDs in the order they were added. An exercise that requires zero permissions accepts an empty list. Scores include per-question selection, solution and explanation. Account retries must send the original UUID and answers to replay the original result. XP and locks are derived server-side.
 
 Registration requires a unique address, a name of 2–64 characters and a password of at least 12 characters that is not a common or trivially derived password. Changing a password or email re-verifies the current password; a wrong one answers 403.
 

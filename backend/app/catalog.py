@@ -13,8 +13,13 @@ QUIZ_XP = 60
 
 
 def public_item(item):
-    return {key: value for key, value in item.items()
-            if key not in {"correct", "explanation", "rationales", "example"}}
+    public = {key: value for key, value in item.items()
+              if key not in {"correct", "explanation", "rationales", "example"}}
+    if item.get("mode") == "build":
+        rules = item["rules"]
+        public["rules"] = {key: value for key, value in rules.items() if key != "forbid_ids"}
+        public["rules"]["avoid_predictable"] = bool(rules.get("forbid_ids"))
+    return public
 
 
 PUBLIC_CATALOG = {

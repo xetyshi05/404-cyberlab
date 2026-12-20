@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, LogOut, Mail, ShieldCheck } from 'lucide-react'
 import { api, errorMessage } from '../api'
+import { PageComic } from '../components/comic'
 import { Button } from '../components/ui/button'
 import type { User } from '../model'
 
@@ -99,6 +100,7 @@ function Sessions({ user, demo }: { user: User; demo: boolean }) {
 export function SecurityPanel({ user }: { user: User }) {
   return <section className="panel account-panel">
     <div className="panel-heading"><h2>Безопасность</h2></div>
+    <PageComic scene="security" className="security-comic" />
     <PasswordForm user={user} demo={user.demo} />
     <EmailForm demo={user.demo} />
     <Sessions user={user} demo={user.demo} />

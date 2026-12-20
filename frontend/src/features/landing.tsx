@@ -1,7 +1,8 @@
-import { ArrowDown, ArrowRight, BookOpen, ChevronRight, CircleCheck, Crosshair, FlaskConical, Gauge, LockKeyhole, Mail, ScanLine, ShieldCheck } from 'lucide-react'
+import { ArrowDown, ArrowRight, BookOpen, ChevronRight, CircleCheck, FlaskConical, Gauge } from 'lucide-react'
 import { LazyMotion, MotionConfig, domAnimation, m } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { Brand, ModuleTile, mechanicIcons, mechanicNames } from '../components/common'
+import { PageComic } from '../components/comic'
 import { MascotCast } from '../components/mascots'
 import { Button } from '../components/ui/button'
 import type { Mechanic } from '../model'
@@ -21,21 +22,6 @@ const mechanicDescriptions: [Mechanic, string][] = [
   ['spot', 'Отметьте тревожные детали в макете сайта или сети.'],
 ]
 
-function LabVisual() {
-  return <div className="lab-visual" aria-hidden="true">
-    <div className="lab-top"><span><span className="status-dot" /> ЛАБОРАТОРИЯ</span><ScanLine size={17} /></div>
-    <div className="lab-coordinate top-left" /><div className="lab-coordinate bottom-right" />
-    <div className="radar"><div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit orbit-three" />
-      <div className="radar-axis horizontal" /><div className="radar-axis vertical" />
-      <div className="radar-node node-one" /><div className="radar-node node-two" /><div className="radar-node node-three" />
-      <div className="shield-core"><ShieldCheck strokeWidth={1.35} size={74} /></div>
-    </div>
-    <div className="signal-card signal-mail"><span><Mail size={18} /></span><div><strong>Входящее письмо</strong><small>Проверка отправителя</small></div><Crosshair size={15} /></div>
-    <div className="signal-card signal-access"><span><LockKeyhole size={17} /></span><div><strong>Вход подтверждён</strong><small>Второй фактор включён</small></div><CircleCheck size={15} /></div>
-    <div className="lab-bottom"><span>ЦИФРОВАЯ СРЕДА</span><span>● СИМУЛЯЦИЯ</span></div>
-  </div>
-}
-
 export function Landing({ themeControl }: { themeControl: React.ReactNode }) {
   return <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><div className="landing">
     <header className="landing-header"><div className="landing-width landing-nav">
@@ -52,7 +38,7 @@ export function Landing({ themeControl }: { themeControl: React.ReactNode }) {
             <Button asChild variant="secondary"><a href="#simulators">Смотреть тренажёры <ArrowDown size={16} /></a></Button></div>
           <div className="hero-note"><CircleCheck size={16} /> Прогресс сохраняется в вашем аккаунте</div>
         </m.div>
-        <LabVisual />
+        <PageComic scene="welcome" className="hero-comic" />
       </section>
       <div className="landing-width feature-strip">
         <div><BookOpen size={22} /><span><b>Теория на примерах</b><small>4 темы из повседневной жизни</small></span></div>

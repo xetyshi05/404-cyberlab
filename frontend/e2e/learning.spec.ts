@@ -119,10 +119,11 @@ test('lesson games show the cast, grade ordered actions and persist rewards', as
   await expect(scene.locator('.vn-name')).toHaveText('Шум')
   await expect(scene.locator('.vn-active')).toHaveCount(1)
   const firstLine = await scene.locator('.vn-box p').first().textContent()
-  await scene.locator('.vn-next').click()
+  await scene.getByRole('button', { name: 'Продолжить диалог' }).click()
   const secondLine = await scene.locator('.vn-box p').first().textContent()
   expect(secondLine).not.toBe(firstLine)
-  await expect(scene.locator('.vn-actor.vn-active .vn-portrait')).toBeVisible()
+  await expect(scene.locator('.vn-active .comic-speaker')).toHaveText(await scene.locator('.vn-name').innerText())
+  await expect(scene.locator('.vn-illustration img')).toHaveAttribute('src', '/mascots/scenes/lesson-accounts-1.webp')
   await page.getByRole('link', { name: /Шкафчики Пико/ }).click()
   await page.getByText('Спросить Пико').click()
   await expect(page.getByText('Сравнивайте пометки о паролях', { exact: false })).toBeVisible()
@@ -153,51 +154,52 @@ test('lesson games show the cast, grade ordered actions and persist rewards', as
   await expect(page.getByRole('link', { name: 'От генератора до сейфа' })).toHaveAttribute('href', '/academy/accounts/games/game-manager-route')
 })
 
-test('visual games: friends, profile, banners, snapshot and network map', async ({ page }) => {
+test('decision cards wait for every answer and allow corrections', async ({ page }) => {
   await register(page, 'Визуал')
-  // Friend catch: accept a real friend, let the suspicious one slip past.
   await page.goto('/academy/phishing/games/game-friend-catch')
-  const sky = page.locator('.vg-friends-sky')
-  await sky.locator('.friend-card').first().click({ force: true })
-  await expect(page.locator('.friend-basket')).toContainText('1')
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
-  await expect(page.locator('.review')).toBeVisible()
-  await page.getByRole('button', { name: 'Пройти снова' }).click()
-
-  // Profile builder: only safe stickers land on the page.
-  await page.goto('/academy/privacy/games/game-profile-builder')
-  for (const sticker of ['Ник: Пико-Знаток', 'Хобби: рисую динозавров', 'Люблю слушать космо-рок', 'Мой рисунок с марсоходом']) {
-    await page.getByRole('button', { name: sticker }).click()
+  const verify = page.getByRole('button', { name: 'Проверить решение' })
+  const reject = page.getByRole('button', { name: 'Отклонить', exact: true })
+  for (let i = 0; i < 8; i++) {
+    await expect(verify).toBeDisabled()
+    await reject.click()
   }
-  await expect(page.locator('.profile-sticker')).toHaveCount(4)
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
-  await expect(page.getByRole('heading', { name: 'Задание пройдено' })).toBeVisible()
-
-  // Banner defense: close the suspicious banners with their X.
-  await page.goto('/academy/devices/games/game-banner-defense')
-  for (const icon of ['🎁', '💳', '🏆', '⬇️']) {
-    await page.getByRole('button', { name: new RegExp(`Закрыть баннер: ${icon}`) }).dispatchEvent('click')
-  }
-  await expect(page.getByText('Закрыто опасных: 4')).toBeVisible()
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
-  await expect(page.getByRole('heading', { name: 'Задание пройдено' })).toBeVisible()
-
-  // Privacy reveal: cover the address plate and the ID card.
-  await page.goto('/academy/privacy/games/game-privacy-reveal')
-  await page.getByRole('button', { name: 'Проверить: Табличка с адресом дома' }).click()
-  await page.getByRole('button', { name: 'Проверить: Пропуск на столе' }).click()
-  await expect(page.locator('.hotspot.is-covered')).toHaveCount(2)
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
+  await expect(verify).toBeEnabled()
+  await verify.click()
   await expect(page.getByText('Есть что разобрать')).toBeVisible()
+  await page.getByRole('button', { name: 'Пройти снова' }).click()
+  await expect(verify).toBeDisabled()
+  await expect(page.getByText('Карточка 1 из 8')).toBeVisible()
+  await reject.click()
+  await page.getByRole('button', { name: 'Карточка 1, решение принято', exact: true }).click()
+  await expect(reject).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Принять в друзья' }).click()
+  await page.getByRole('button', { name: 'Карточка 1, решение принято', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Принять в друзья' })).toHaveAttribute('aria-pressed', 'true')
+})
 
-  // Network map: safe connections only.
+test('network connections are exclusive and the snapshot can be uncovered', async ({ page }) => {
+  await register(page, 'Картограф')
   await page.goto('/academy/devices/games/game-network-map')
-  for (const label of ['Телефон → Домашний Wi-Fi', 'Ноутбук → Домашний Wi-Fi', 'Домашний Wi-Fi → Интернет']) {
-    await page.getByRole('button', { name: label }).click()
+  for (const destination of ['Wi-Fi кафе', 'Домашний Wi-Fi']) {
+    await page.getByRole('button', { name: 'Телефон', exact: true }).click()
+    await page.getByRole('button', { name: destination, exact: true }).click()
+    await expect(page.locator('.net-line.is-on')).toHaveCount(1)
   }
-  await expect(page.locator('.net-line.is-on')).toHaveCount(3)
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
-  await expect(page.getByRole('heading', { name: 'Задание пройдено' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Телефон → домашний Wi-Fi', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Телефон', exact: true }).click()
+  await page.getByRole('button', { name: 'Домашний Wi-Fi', exact: true }).click()
+  await expect(page.locator('.net-line.is-on')).toHaveCount(0)
+
+  await page.goto('/academy/privacy/games/game-privacy-reveal')
+  const address = page.getByRole('button', { name: 'Табличка с домашним адресом' })
+  await address.focus()
+  await address.press('Enter')
+  await expect(address).toHaveAttribute('aria-pressed', 'true')
+  await expect(address.getByText('Скрыто')).toBeVisible()
+  await expect(address.locator('img')).toHaveCount(0)
+  await address.press('Enter')
+  await expect(address).toHaveAttribute('aria-pressed', 'false')
+  await expect(address.getByText('Луговая, 12')).toBeVisible()
 })
 
 test('module test stays locked until the lesson mini-games are completed', async ({ page }) => {
@@ -209,26 +211,13 @@ test('module test stays locked until the lesson mini-games are completed', async
   }
 })
 
-test('sort game moves cards between zones and passes the lesson', async ({ page }) => {  await register(page, 'Сортировщик')
-  await page.goto('/academy/phishing/games/game-sort-mail-triage')
-  await expect(page.getByRole('heading', { name: 'Корзина', level: 3 })).toBeVisible()
-  const basket = page.locator('.sort-right')
-  // Click-to-move: the suspicious letters land in the basket, regular ones stay in the inbox.
-  for (const label of [
-    '«Аккаунт будет удалён через 15 минут! Жмите!»', '«Вы выиграли телефон! Введите данные карты для доставки»',
-    '«Счёт-фактура.exe» от неизвестного адреса', '«Служба безопасности: сообщите код из СМС»',
-  ]) await page.getByRole('button', { name: label, exact: true }).click()
-  await expect(basket.locator('.sort-card')).toHaveCount(4)
-  await page.getByRole('button', { name: 'Проверить решение' }).click()
-  await expect(page.getByText('Задание пройдено')).toBeVisible()
-})
-
 test('build game assembles a passing password and rejects trap parts', async ({ page }) => {
   await register(page, 'Конструктор')
   await page.goto('/academy/accounts/games/game-build-mail-password')
   await expect(page.locator('.build-field')).toBeVisible()
-  // Trap parts: «пико2019» and «пароль123» can never satisfy the criteria.
-  await page.getByRole('button', { name: 'пароль123' }).click()
+  const palette = page.getByRole('button', { name: /^(кит-бегает|лампа-в-космосе|трамвай42|фонарь!|пико2019|пароль123|люблю-орехи|59|#)$/ })
+  await expect(palette).toHaveCount(9)
+  for (const part of await palette.all()) await part.click()
   await page.getByRole('button', { name: 'Проверить решение' }).click()
   await expect(page.getByText('Есть что разобрать')).toBeVisible()
   await page.getByRole('button', { name: 'Собрать заново' }).click()

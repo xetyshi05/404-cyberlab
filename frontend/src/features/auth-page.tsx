@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, ShieldCheck } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, errorMessage } from '../api'
+import { PageComic } from '../components/comic'
 import { Brand } from '../components/common'
 import { Button } from '../components/ui/button'
 import type { User } from '../model'
@@ -34,8 +35,7 @@ export function AuthPage({ themeControl }: { themeControl: React.ReactNode }) {
 
   return <div className="auth-page"><header className="landing-width auth-header"><Brand />{themeControl}</header>
     <main id="main" className="auth-layout">
-      <section className="auth-art"><span className="icon-tile"><ShieldCheck size={36} /></span><h2>Ваш путь в<br />404 CyberLab</h2>
-        <p>Практика, тесты и прогресс по четырём темам цифровой безопасности.</p></section>
+      <div className="auth-comic"><PageComic scene={register ? 'register' : 'login'} /></div>
       <section className="auth-card"><div className="overline">404 CyberLab</div>
         <h1>{register ? 'Создать аккаунт' : 'Войти в лабораторию'}</h1>
         <div className="auth-tabs"><button type="button" aria-pressed={!register} onClick={() => { setMessage(''); setParams({}) }}>Вход</button>

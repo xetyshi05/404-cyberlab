@@ -1,41 +1,41 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { ArrowRight, RotateCcw } from 'lucide-react'
 import type { MascotLine } from '../model'
+import { ComicArt, Speaker } from './comic'
 
 const cast = {
-  lira: { name: 'Лира', role: 'Капитан команды', description: 'Ведёт расследования и помогает принять решение.' },
-  piko: { name: 'Пико', role: 'Напарник-обезьянка', description: 'Замечает детали и подсказывает, что проверить.' },
-  shum: { name: 'Шум', role: 'Мошенник лаборатории', description: 'Сорока-плут, которая устраивает учебные ловушки.' },
+  lira: { name: 'Лира', role: 'Капитан команды', description: 'Ведёт расследования и помогает принять решение.', line: 'Когда что-то кажется странным, я сначала выясняю, кто прислал просьбу. Пойдём проверим вместе?' },
+  piko: { name: 'Пико', role: 'Напарник-обезьянка', description: 'Замечает детали и подсказывает, что проверить.', line: 'Я ношу лупу даже в кармане жилета. Вдруг замечу что-нибудь интересное?' },
+  shum: { name: 'Шум', role: 'Мошенник лаборатории', description: 'Сорока-плут, которая устраивает учебные ловушки.', line: 'Если увидишь блестящую коробочку с надписью «Сюрприз», не спеши. Возможно, я её туда и поставил.' },
 } as const
 
-export type MascotId = keyof typeof cast
+type MascotId = keyof typeof cast
 
-export function MascotPortrait({ id, className = '' }: { id: MascotId; className?: string }) {
-  return <img className={`mascot-portrait ${className}`} src={`/mascots/${id}.webp`} alt="" loading="lazy" decoding="async" />
+function MascotPortrait({ id }: { id: MascotId }) {
+  return <img className="mascot-portrait" src={`/mascots/${id}.webp`} alt="" loading="lazy" decoding="async" />
 }
 
 export function MascotSpeech({ id, children }: { id: MascotId; children: React.ReactNode }) {
   return <div className={`mascot-speech mascot-${id}`}>
-    <MascotPortrait id={id} />
-    <div><b>{cast[id].name}</b><p>{children}</p></div>
+    <div><Speaker id={id} /><p>{children}</p></div>
   </div>
 }
 
-export function Dialogue({ lines }: { lines: MascotLine[] }) {
+export function Dialogue({ lines, scene }: { lines: MascotLine[]; scene: string }) {
   const [step, setStep] = useState(0)
   const finished = step >= lines.length
   const current = lines[Math.min(step, lines.length - 1)]
-  const cast_order = [...new Set(lines.map(line => line.speaker))]
+  const speakers = [...new Set(lines.map(line => line.speaker))]
   const advance = () => setStep(value => Math.min(value + 1, lines.length))
   const active = finished ? undefined : current.speaker
-  return <div className="dialogue vn" role="group" aria-label="Диалог команды"
-    onClick={() => !finished && advance()}>
-    <div className="vn-cast" aria-hidden="true">{cast_order.map(id =>
-      <div key={id} className={`vn-actor mascot-${id} ${id === active ? 'vn-active' : ''}`}>
-        <MascotPortrait id={id} className="vn-portrait" />
-        <span>{cast[id].name}</span>
-      </div>)}</div>
+  return <div className="dialogue vn" role="group" aria-label="Диалог команды">
+    <div className="vn-illustration">
+      <button type="button" className="vn-frame" aria-label={finished ? 'Начать диалог заново' : 'Продолжить диалог'}
+        onClick={finished ? () => setStep(0) : advance}><ComicArt scene={scene} /></button>
+      <div className="vn-cast" aria-hidden="true">{speakers.map(id =>
+        <div key={id} className={`vn-actor ${id === active ? 'vn-active' : ''}`}><Speaker id={id} /></div>)}
+      </div>
+    </div>
     <div className="vn-history" aria-hidden="true">
       {step > 0 && !finished && <p><b>{cast[lines[step - 1].speaker].name}:</b> {lines[step - 1].text}</p>}
     </div>
@@ -47,9 +47,9 @@ export function Dialogue({ lines }: { lines: MascotLine[] }) {
         </>}
       <div className="vn-controls">
         {finished
-          ? <button type="button" className="vn-next" onClick={event => { event.stopPropagation(); setStep(0) }}>
+          ? <button type="button" className="vn-next" onClick={() => setStep(0)}>
               <RotateCcw size={15} /> Пройти сцену заново</button>
-          : <button type="button" className="vn-next" onClick={event => { event.stopPropagation(); advance() }}>
+          : <button type="button" className="vn-next" onClick={advance}>
               {step + 1 < lines.length ? 'Далее' : 'Завершить сцену'} <ArrowRight size={15} />
               <small>{step + 1} / {lines.length}</small></button>}
       </div>
@@ -61,16 +61,14 @@ export function MascotCast() {
   return <div className="mascot-cast">
     {(Object.keys(cast) as MascotId[]).map(id => <article className={`cast-card mascot-${id}`} key={id}>
       <div className="cast-portrait"><MascotPortrait id={id} /></div>
-      <div className="cast-description"><h3>{cast[id].name}</h3><span>{cast[id].role}</span><p>{cast[id].description}</p></div>
+      <div className="cast-description">
+        <h3>{cast[id].name}</h3><span>{cast[id].role}</span><p>{cast[id].description}</p>
+        <details className="cast-conversation"><summary>Поздороваться <span className="sr-only">· {cast[id].name}</span></summary>
+          <p>{cast[id].line}</p>
+        </details>
+      </div>
     </article>)}
   </div>
-}
-
-export function MascotGuide() {
-  return <section className="panel mascot-guide">
-    <MascotSpeech id="lira">Мы с Пико тренируемся в академии. После теории загляните в мини-игры: Шум уже приготовил ловушки.</MascotSpeech>
-    <Link to="/academy">К урокам <ArrowRight size={16} /></Link>
-  </section>
 }
 
 const trialLines: Record<string, string[]> = {

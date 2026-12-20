@@ -5,7 +5,7 @@ import { Bar as ChartBar, BarChart, ResponsiveContainer, XAxis, YAxis } from 're
 import { Link } from 'react-router-dom'
 import { api, errorMessage } from '../api'
 import { Bar, EmptyState, ModuleTile, PageTitle } from '../components/common'
-import { MascotGuide, MascotPortrait } from '../components/mascots'
+import { PageComic } from '../components/comic'
 import { SecurityPanel } from './account'
 import { Button } from '../components/ui/button'
 import { activityIds, activityPath, levelFor, type Catalog, type Progress, type User } from '../model'
@@ -75,7 +75,7 @@ function Recommendation({ catalog, progress }: Pick<ProgressProps, 'catalog' | '
   const next = recommendations(catalog, progress)
   return <section className="recommendation"><div><div className="overline"><FlaskConical size={15} /> Следующий шаг</div>
     <h2>{next.title}</h2><p>{next.description}</p><Button asChild><Link to={next.to}>Продолжить обучение <ArrowRight size={17} /></Link></Button>
-  </div><div className="recommendation-art mascot-recommendation" aria-hidden="true"><MascotPortrait id="lira" /></div></section>
+  </div></section>
 }
 function History({ progress, testsOnly = false }: { progress: Progress; testsOnly?: boolean }) {
   const rows = testsOnly ? progress.history.filter(item => item.result.item_id.startsWith('quiz-')) : progress.history
@@ -92,6 +92,7 @@ function History({ progress, testsOnly = false }: { progress: Progress; testsOnl
 export function Dashboard({ catalog, progress, user }: ProgressProps) {
   return <>
     <PageTitle eyebrow="Обзор обучения" title={user ? `Привет, ${user.name}!` : 'Ваш учебный кабинет'} description="Ваш прогресс и следующие шаги в лаборатории." />
+    <PageComic scene="dashboard" />
     <Recommendation catalog={catalog} progress={progress} /><Stats catalog={catalog} progress={progress} />
     <section className="content-section"><div className="section-lead"><h2>Учебные модули</h2>
       <Button variant="ghost" asChild><Link to="/academy">В академию <ArrowRight size={16} /></Link></Button></div>
@@ -101,7 +102,6 @@ export function Dashboard({ catalog, progress, user }: ProgressProps) {
       })}</div>
     </section>
     <div className="dashboard-columns"><Skills catalog={catalog} progress={progress} /><Achievements catalog={catalog} progress={progress} /></div>
-    <MascotGuide />
     <History progress={progress} />
   </>
 }
@@ -142,6 +142,7 @@ export function Profile({ catalog, progress, user }: Omit<ProgressProps, 'user'>
   const total = catalog.missions.length + catalog.modules.length + catalog.games.length
   return <>
     <PageTitle eyebrow="Мой профиль" title={user.name} description={user.demo ? 'Демонстрационный аккаунт' : user.email ?? 'Профиль'} />
+    <PageComic scene="profile" />
     <Stats catalog={catalog} progress={progress} />
     <div className="dashboard-columns"><SettingsPanel key={user.id} user={user} />
       {!user.demo && <SecurityPanel user={user} />}

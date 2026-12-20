@@ -2,6 +2,7 @@ import { ArrowRight, BookOpen, Check, ClipboardList, ExternalLink, Lock } from '
 import { useEffect } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { Crumb, EmptyState, ErrorState, mechanicIcons, mechanicNames, ModuleTile, PageTitle } from '../components/common'
+import { PageComic } from '../components/comic'
 import { Dialogue, MascotSpeech } from '../components/mascots'
 import { gameModeIcons, gameModeNames } from './game-board'
 import { Button } from '../components/ui/button'
@@ -12,6 +13,7 @@ type LibraryProps = { catalog: Catalog; progress: Progress }
 export function Academy({ catalog, progress }: LibraryProps) {
   return <>
     <PageTitle eyebrow="Обучение" title="Академия" description="Изучите теорию, примените её в тренажёре и проверьте знания в тесте." />
+    <PageComic scene="academy" />
     <div className="academy-grid">{catalog.modules.map(module => {
       const ids = activityIds(catalog, module.id)
       return <ModuleTile module={module} key={module.id} count={ids.length}
@@ -47,6 +49,7 @@ export function MissionList({ catalog, progress }: LibraryProps) {
   }
   return <>
     <PageTitle eyebrow="Практика" title="Тренажёры" description="Решайте ситуации в учебных интерфейсах и получайте разбор своих действий." />
+    <PageComic scene="missions" />
     <div className="filters"><div className="filter-pills" aria-label="Тип тренажёра">
       {[['all', 'Все'], ...Object.entries(mechanicNames)].map(([key, label]) =>
         <button type="button" key={key} aria-pressed={chosen === key} onClick={() => setFilter('type', key)}>{label}</button>)}
@@ -71,16 +74,16 @@ export function Lesson({ catalog, progress }: LibraryProps) {
     <PageTitle eyebrow="Теория и мини-игры" title={module.title} description={module.subtitle} />
     <div className="lesson-layout">
       <article className="panel lesson-content">
-        <MascotSpeech id="lira">Прочитайте блок, затем помогите нам с Пико решить две ситуации по его теме.</MascotSpeech>
+        <MascotSpeech id="lira">Прочитайте блок, затем помогите нам с Пико пройти мини-игры по его теме.</MascotSpeech>
         {module.lesson.map((section, index) => {
           const games = catalog.games.filter(game => game.module === id && game.section === index)
           const completed = games.filter(game => progress.completed.includes(game.id)).length
           return <section key={section.title} id={`section-${index}`} className="lesson-chapter">
             <h2>{section.title}</h2>
             {section.body.split('\n\n').map((paragraph, order) => <p key={order}>{paragraph}</p>)}
-            {section.dialogue.length > 0 && <Dialogue lines={section.dialogue} />}
+            {section.dialogue.length > 0 && <Dialogue scene={`lesson-${module.id}-${index + 1}`} lines={section.dialogue} />}
             <div className="lesson-game-heading"><h3>Мини-игры урока</h3>
-              <span>{completed === games.length ? 'Обе игры пройдены' : `Пройдено ${completed} из ${games.length}`}</span></div>
+              <span>{completed === games.length ? 'Все игры пройдены' : `Пройдено ${completed} из ${games.length}`}</span></div>
             <div className="lesson-games">{games.map(game => {
               const Icon = gameModeIcons[game.mode]
               const won = progress.completed.includes(game.id)

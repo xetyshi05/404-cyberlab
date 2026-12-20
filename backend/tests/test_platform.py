@@ -273,6 +273,9 @@ def test_mini_games_cover_every_lesson_and_hide_solutions(client):
     for game in public["games"]:
         assert "correct" not in game and "explanation" not in game and "example" not in game
         assert "rationales" not in game
+        if game["mode"] == "build":
+            assert "forbid_ids" not in game["rules"]
+            assert game["rules"]["avoid_predictable"]
         item_id = game["id"]
         source = GAMES[item_id]
         answers = {item_id: source["example"]} if source["mode"] == "build" else {item_id: source["correct"]}
@@ -294,7 +297,7 @@ def test_visual_games_hide_answers_and_explain_choices(client):
     result = wrong.json()["result"]
     assert not result["passed"]
     rationale = result["feedback"][0]["rationales"]["3"]
-    assert "Общественный" in rationale
+    assert "знакомую сеть" in rationale
     good = client.post("/api/attempts", json=submission("game-network-map", {"game-network-map": game["correct"]}))
     assert good.json()["result"]["passed"] and good.json()["result"]["xp_awarded"] == game["xp"]
 
@@ -306,10 +309,20 @@ def test_password_builder_rejects_traps_and_scores_rules(client):
     result = trap.json()["result"]
     assert not result["passed"]
     assert any(not item["correct"] and item["id"] == "forbid_ids" for item in result["feedback"])
-    good = client.post("/api/attempts", json=submission(game["id"], {"game-build-mail-password": game["example"]}))
+    all_parts = {game["id"]: [option["id"] for option in game["options"]]}
+    full = client.post("/api/attempts", json=submission(game["id"], all_parts))
+    assert full.status_code == 200 and not full.json()["result"]["passed"]
+
+    body = submission(game["id"], {game["id"]: game["example"]})
+    good = client.post("/api/attempts", json=body)
     assert good.json()["result"]["passed"]
     assert good.json()["result"]["xp_awarded"] == game["xp"]
-    assert "assembled" in good.json()["result"]
+    assert "assembled" not in good.json()["result"]
+    assert client.post("/api/attempts", json=body).json() == good.json()
+    changed = {**body, "answers": {game["id"]: list(reversed(game["example"]))}}
+    assert client.post("/api/attempts", json=changed).status_code == 409
+    missing = client.post("/api/attempts", json=submission(game["id"], {}))
+    assert missing.status_code == 422
 
 
 def test_ordered_game_grading_and_single_reward(client):
